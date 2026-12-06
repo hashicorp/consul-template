@@ -221,6 +221,9 @@ logic directly in the `consul-template` command or configuration file.
 
 ### Commands
 
+Commands run after a template has been rendered. To execute an external command while rendering a
+template and use its output as template data, use the [`plugin` function](docs/plugins.md).
+
 #### Environment
 
 The current processes environment is used when executing commands with the following additional environment variables:
