@@ -6,7 +6,7 @@ package version
 import "fmt"
 
 const (
-	Version           = "123.1.4"
+	Version           = "111.111.111"
 	VersionPrerelease = "" // "-dev", "-beta", "-rc1", etc. (include dash)
 )
 
