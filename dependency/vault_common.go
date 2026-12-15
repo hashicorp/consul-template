@@ -312,6 +312,10 @@ func isKVv2(client *api.Client, path string) (string, bool, error) {
 	defer client.SetOutputCurlString(currentOutputCurlString)
 
 	resp, err := client.Logical().ReadRaw("sys/internal/ui/mounts/" + path)
+	return parseMount(client, path, resp, err)
+}
+
+func parseMount(client *api.Client, path string, resp *api.Response, err error) (string, bool, error) {
 	if resp != nil {
 		defer resp.Body.Close()
 	}

@@ -40,6 +40,7 @@ type consulClient struct {
 type vaultClient struct {
 	client     *vaultapi.Client
 	httpClient *http.Client
+	auth       *vaultReauth
 }
 
 // nomadClient is a wrapper around a real Nomad API client.
@@ -87,6 +88,7 @@ type CreateConsulClientInput struct {
 
 // CreateVaultClientInput is used as input to the CreateVaultClient function.
 type CreateVaultClientInput struct {
+	Reauthenticate  func(context.Context) (string, error)
 	Address         string
 	Namespace       string
 	Token           string
@@ -376,11 +378,19 @@ func (c *ClientSet) CreateVaultClient(i *CreateVaultClientInput) error {
 	}
 
 	// Save the data on ourselves
-	c.Lock()
-	c.vault = &vaultClient{
+	v := &vaultClient{
 		client:     client,
 		httpClient: vaultConfig.HttpClient,
 	}
+	if i.Reauthenticate != nil {
+		ctx, cancel := context.WithCancel(context.Background())
+		v.auth = &vaultReauth{ctx: ctx, cancel: cancel, login: i.Reauthenticate}
+	}
+	c.Lock()
+	if c.vault != nil && c.vault.auth != nil {
+		c.vault.auth.cancel()
+	}
+	c.vault = v
 	c.Unlock()
 
 	return nil
@@ -530,6 +540,9 @@ func (c *ClientSet) Stop() {
 	}
 
 	if c.vault != nil {
+		if c.vault.auth != nil {
+			c.vault.auth.cancel()
+		}
 		c.vault.httpClient.Transport.(*http.Transport).CloseIdleConnections()
 	}
 

@@ -1385,6 +1385,11 @@ func findCommand(c *config.TemplateConfig, templates []*config.TemplateConfig) *
 
 // NewClientSet creates a new client set from the given config.
 func NewClientSet(c *config.Config) (*dep.ClientSet, error) {
+	if c.Vault.Reauthenticate != nil && (c.Vault.RenewToken == nil || *c.Vault.RenewToken ||
+		config.StringPresent(c.Vault.VaultAgentTokenFile) || config.BoolVal(c.Vault.UnwrapToken) ||
+		config.StringPresent(c.Vault.K8SAuthRoleName) || !config.StringPresent(c.Vault.Token)) {
+		return nil, fmt.Errorf("Vault reauthentication requires an unwrapped token with renewal and other token sources disabled")
+	}
 	clients := dep.NewClientSet()
 
 	if err := clients.CreateConsulClient(&dep.CreateConsulClientInput{
@@ -1418,6 +1423,7 @@ func NewClientSet(c *config.Config) (*dep.ClientSet, error) {
 		Address:                      config.StringVal(c.Vault.Address),
 		Namespace:                    config.StringVal(c.Vault.Namespace),
 		Token:                        config.StringVal(c.Vault.Token),
+		Reauthenticate:               c.Vault.Reauthenticate,
 		UnwrapToken:                  config.BoolVal(c.Vault.UnwrapToken),
 		SSLEnabled:                   config.BoolVal(c.Vault.SSL.Enabled),
 		SSLVerify:                    config.BoolVal(c.Vault.SSL.Verify),

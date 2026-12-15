@@ -143,18 +143,24 @@ func (d *VaultReadQuery) Type() Type {
 }
 
 func (d *VaultReadQuery) readSecret(clients *ClientSet) (*api.Secret, error) {
-	vaultClient := clients.Vault()
+	return clients.vaultRead(d.stopCh, d.readOnce)
+}
 
+func (d *VaultReadQuery) readOnce(v vaultReader) (*api.Secret, error) {
 	// Check whether this secret refers to a KV v2 entry if we haven't yet.
 	if d.isKVv2 == nil {
-		mountPath, isKVv2, err := isKVv2(vaultClient, d.rawPath)
+		mountPath, isKVv2, err := v.mount(d.rawPath)
+		if v.auth != nil && invalidVaultToken(err) {
+			// Don't cache a KV v1 fallback for an expired login.
+			return nil, err
+		}
 		if err != nil {
 			log.Printf("[WARN] %s: failed to check if %s is KVv2, "+
 				"assume not: %s", d, d.rawPath, err)
 			isKVv2 = false
 			d.secretPath = d.rawPath
 		} else if isKVv2 {
-			d.secretPath = shimKVv2Path(d.rawPath, mountPath, clients.Vault().Namespace())
+			d.secretPath = shimKVv2Path(d.rawPath, mountPath, v.client.Namespace())
 		} else {
 			d.secretPath = d.rawPath
 		}
@@ -167,8 +173,7 @@ func (d *VaultReadQuery) readSecret(clients *ClientSet) (*api.Secret, error) {
 		Path:     "/v1/" + d.secretPath,
 		RawQuery: queryString,
 	})
-	vaultSecret, err := vaultClient.Logical().ReadWithData(d.secretPath,
-		d.queryValues)
+	vaultSecret, err := v.get(d.secretPath, d.queryValues)
 	if err != nil {
 		return nil, errors.Wrap(err, d.String())
 	}

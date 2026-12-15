@@ -4,6 +4,7 @@
 package config
 
 import (
+	"context"
 	"crypto/tls"
 	"fmt"
 	"time"
@@ -79,6 +80,11 @@ type VaultConfig struct {
 	// a wrapped token or a real token. This can also be set via the VAULT_TOKEN
 	// environment variable, or via the VaultAgentTokenFile.
 	Token *string `mapstructure:"token" json:"-"`
+
+	// Reauthenticate lets an embedding application replace an invalid token
+	// on a read or list. It requires an initial token and renewal disabled.
+	// The callback must honor cancellation when the runner stops.
+	Reauthenticate func(context.Context) (string, error) `mapstructure:"-" json:"-"`
 
 	// VaultAgentTokenFile is the path of file that contains a Vault Agent token.
 	// If vault_agent_token_file is specified:
@@ -177,6 +183,7 @@ func (c *VaultConfig) Copy() *VaultConfig {
 		o.TLSConfig = c.TLSConfig.Clone()
 	}
 	o.Token = c.Token
+	o.Reauthenticate = c.Reauthenticate
 
 	o.VaultAgentTokenFile = c.VaultAgentTokenFile
 
@@ -245,6 +252,9 @@ func (c *VaultConfig) Merge(o *VaultConfig) *VaultConfig {
 
 	if o.Token != nil {
 		r.Token = o.Token
+	}
+	if o.Reauthenticate != nil {
+		r.Reauthenticate = o.Reauthenticate
 	}
 
 	if o.VaultAgentTokenFile != nil {
