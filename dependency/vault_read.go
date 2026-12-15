@@ -23,11 +23,12 @@ type VaultReadQuery struct {
 	stopCh  chan struct{}
 	sleepCh chan time.Duration
 
-	rawPath     string
-	queryValues url.Values
-	secret      *Secret
-	isKVv2      *bool
-	secretPath  string
+	rawPath        string
+	queryValues    url.Values
+	secret         *Secret
+	isKVv2         *bool
+	secretPath     string
+	mountNamespace string
 
 	// vaultSecret is the actual Vault secret which we are renewing
 	vaultSecret *api.Secret
@@ -147,8 +148,9 @@ func (d *VaultReadQuery) readSecret(clients *ClientSet) (*api.Secret, error) {
 }
 
 func (d *VaultReadQuery) readOnce(v vaultReader) (*api.Secret, error) {
-	// Check whether this secret refers to a KV v2 entry if we haven't yet.
-	if d.isKVv2 == nil {
+	// The same mount can use different KV versions in different namespaces.
+	namespace := v.client.Namespace()
+	if d.isKVv2 == nil || d.mountNamespace != namespace {
 		mountPath, isKVv2, err := v.mount(d.rawPath)
 		if v.auth != nil && invalidVaultToken(err) {
 			// Don't cache a KV v1 fallback for an expired login.
@@ -160,11 +162,12 @@ func (d *VaultReadQuery) readOnce(v vaultReader) (*api.Secret, error) {
 			isKVv2 = false
 			d.secretPath = d.rawPath
 		} else if isKVv2 {
-			d.secretPath = shimKVv2Path(d.rawPath, mountPath, v.client.Namespace())
+			d.secretPath = shimKVv2Path(d.rawPath, mountPath, namespace)
 		} else {
 			d.secretPath = d.rawPath
 		}
 		d.isKVv2 = &isKVv2
+		d.mountNamespace = namespace
 	}
 
 	queryString := d.queryValues.Encode()

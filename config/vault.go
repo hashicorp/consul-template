@@ -83,7 +83,8 @@ type VaultConfig struct {
 
 	// Reauthenticate lets an embedding application replace an invalid token
 	// on a read or list. It requires an initial token and renewal disabled.
-	// The callback must honor cancellation when the runner stops.
+	// The callback must honor cancellation when the runner stops. Do not
+	// reconfigure the client while a read is in progress.
 	Reauthenticate func(context.Context) (string, error) `mapstructure:"-" json:"-"`
 
 	// VaultAgentTokenFile is the path of file that contains a Vault Agent token.

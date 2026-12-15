@@ -128,6 +128,36 @@ func TestVaultRead_reauthBounds(t *testing.T) {
 	}
 }
 
+func TestVaultRead_namespaceChange(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasPrefix(r.URL.Path, "/v1/sys/internal/ui/mounts/") {
+			version := "1"
+			if r.Header.Get("X-Vault-Namespace") == "team-a" {
+				version = "2"
+			}
+			fmt.Fprintf(w, `{"data":{"type":"kv","path":"kv/","options":{"version":%q}}}`, version)
+			return
+		}
+		fmt.Fprintf(w, `{"data":{"path":%q}}`, r.URL.Path)
+	}))
+	defer server.Close()
+	clients := NewClientSet()
+	defer clients.Stop()
+	require.NoError(t, clients.CreateVaultClient(&CreateVaultClientInput{
+		Address: server.URL, Token: "first", Namespace: "team-a",
+		Reauthenticate: func(context.Context) (string, error) { return "second", nil },
+	}))
+	q, err := NewVaultReadQuery("kv/item")
+	require.NoError(t, err)
+	first, err := q.readSecret(clients)
+	require.NoError(t, err)
+	require.Equal(t, "/v1/kv/data/item", first.Data["path"])
+	clients.Vault().SetNamespace("team-b")
+	second, err := q.readSecret(clients)
+	require.NoError(t, err)
+	require.Equal(t, "/v1/kv/item", second.Data["path"])
+}
+
 func TestVaultRead_stopDuringLogin(t *testing.T) {
 	clients := NewClientSet()
 	started := make(chan struct{})
