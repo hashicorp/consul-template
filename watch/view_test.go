@@ -7,6 +7,7 @@ import (
 	"errors"
 	"reflect"
 	"testing"
+	"testing/synctest"
 	"time"
 )
 
@@ -95,6 +96,38 @@ func TestPoll_stopsViewStopCh(t *testing.T) {
 	case <-time.After(20 * time.Millisecond):
 		// No data was received, test passes
 	}
+}
+
+func TestPoll_stopDuringServerError(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		failed := make(chan struct{})
+		view, err := NewView(&NewViewInput{
+			Dependency: &TestDepFetchError{},
+			RetryFunc: func(int) (bool, time.Duration) {
+				close(failed)
+				return true, time.Hour
+			},
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		serverErrCh := make(chan error)
+		done := make(chan struct{})
+		go func() {
+			defer close(done)
+			view.poll(nil, nil, serverErrCh)
+		}()
+		<-failed
+		synctest.Wait() // The runner is no longer receiving server errors.
+		view.stop()
+		synctest.Wait()
+		select {
+		case <-done:
+		case <-serverErrCh:
+			t.Fatal("stopped view still blocked sending a server error")
+		}
+	})
 }
 
 func TestPoll_once(t *testing.T) {
