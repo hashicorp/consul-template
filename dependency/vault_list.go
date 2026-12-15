@@ -12,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/hashicorp/vault/api"
 	"github.com/pkg/errors"
 )
 
@@ -61,22 +62,21 @@ func (d *VaultListQuery) Fetch(clients *ClientSet, opts *QueryOptions) (interfac
 		}
 	}
 
-	secretsPath := d.path
-
-	// Checking secret engine version. If it's v2, we should shim /metadata/
-	// to secret path if necessary.
-	mountPath, isV2, _ := isKVv2(clients.Vault(), secretsPath)
-	if isV2 {
-		secretsPath = shimKvV2ListPath(secretsPath, mountPath)
-	}
-
-	// If we got this far, we either didn't have a secret to renew, the secret was
-	// not renewable, or the renewal failed, so attempt a fresh list.
-	log.Printf("[TRACE] %s: LIST %s", d, &url.URL{
-		Path:     "/v1/" + secretsPath,
-		RawQuery: opts.String(),
+	secret, err := clients.vaultRead(d.stopCh, func(v vaultReader) (*api.Secret, error) {
+		secretsPath := d.path
+		mountPath, isV2, err := v.mount(secretsPath)
+		if v.auth != nil && invalidVaultToken(err) {
+			return nil, err
+		}
+		if isV2 {
+			secretsPath = shimKvV2ListPath(secretsPath, mountPath)
+		}
+		log.Printf("[TRACE] %s: LIST %s", d, &url.URL{
+			Path:     "/v1/" + secretsPath,
+			RawQuery: opts.String(),
+		})
+		return v.list(secretsPath)
 	})
-	secret, err := clients.Vault().Logical().List(secretsPath)
 	if err != nil {
 		return nil, nil, errors.Wrap(err, d.String())
 	}

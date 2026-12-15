@@ -5,10 +5,34 @@ package watch
 
 import (
 	"errors"
+	"fmt"
 	"reflect"
 	"testing"
 	"time"
+
+	dep "github.com/hashicorp/consul-template/dependency"
 )
+
+type stoppedFetch struct{ TestDepFetchError }
+
+func (*stoppedFetch) Fetch(*dep.ClientSet, *dep.QueryOptions) (interface{}, *dep.ResponseMetadata, error) {
+	return nil, nil, fmt.Errorf("vault.read: %w", dep.ErrStopped)
+}
+
+func TestFetch_wrappedStop(t *testing.T) {
+	view, err := NewView(&NewViewInput{Dependency: &stoppedFetch{}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer view.stop()
+	errCh := make(chan error, 1)
+	view.fetch(nil, nil, errCh)
+	select {
+	case err := <-errCh:
+		t.Fatalf("stop reported as an upstream error: %v", err)
+	default:
+	}
+}
 
 func TestPoll_returnsViewCh(t *testing.T) {
 	view, err := NewView(&NewViewInput{

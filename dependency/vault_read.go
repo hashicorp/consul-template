@@ -23,11 +23,12 @@ type VaultReadQuery struct {
 	stopCh  chan struct{}
 	sleepCh chan time.Duration
 
-	rawPath     string
-	queryValues url.Values
-	secret      *Secret
-	isKVv2      *bool
-	secretPath  string
+	rawPath        string
+	queryValues    url.Values
+	secret         *Secret
+	isKVv2         *bool
+	secretPath     string
+	mountNamespace string
 
 	// vaultSecret is the actual Vault secret which we are renewing
 	vaultSecret *api.Secret
@@ -143,22 +144,30 @@ func (d *VaultReadQuery) Type() Type {
 }
 
 func (d *VaultReadQuery) readSecret(clients *ClientSet) (*api.Secret, error) {
-	vaultClient := clients.Vault()
+	return clients.vaultRead(d.stopCh, d.readOnce)
+}
 
-	// Check whether this secret refers to a KV v2 entry if we haven't yet.
-	if d.isKVv2 == nil {
-		mountPath, isKVv2, err := isKVv2(vaultClient, d.rawPath)
+func (d *VaultReadQuery) readOnce(v vaultReader) (*api.Secret, error) {
+	// The same mount can use different KV versions in different namespaces.
+	namespace := v.client.Namespace()
+	if d.isKVv2 == nil || d.mountNamespace != namespace {
+		mountPath, isKVv2, err := v.mount(d.rawPath)
+		if v.auth != nil && invalidVaultToken(err) {
+			// Don't cache a KV v1 fallback for an expired login.
+			return nil, err
+		}
 		if err != nil {
 			log.Printf("[WARN] %s: failed to check if %s is KVv2, "+
 				"assume not: %s", d, d.rawPath, err)
 			isKVv2 = false
 			d.secretPath = d.rawPath
 		} else if isKVv2 {
-			d.secretPath = shimKVv2Path(d.rawPath, mountPath, clients.Vault().Namespace())
+			d.secretPath = shimKVv2Path(d.rawPath, mountPath, namespace)
 		} else {
 			d.secretPath = d.rawPath
 		}
 		d.isKVv2 = &isKVv2
+		d.mountNamespace = namespace
 	}
 
 	queryString := d.queryValues.Encode()
@@ -167,8 +176,7 @@ func (d *VaultReadQuery) readSecret(clients *ClientSet) (*api.Secret, error) {
 		Path:     "/v1/" + d.secretPath,
 		RawQuery: queryString,
 	})
-	vaultSecret, err := vaultClient.Logical().ReadWithData(d.secretPath,
-		d.queryValues)
+	vaultSecret, err := v.get(d.secretPath, d.queryValues)
 	if err != nil {
 		return nil, errors.Wrap(err, d.String())
 	}
