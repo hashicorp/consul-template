@@ -77,6 +77,9 @@ func (d *VaultWriteQuery) Fetch(clients *ClientSet, opts *QueryOptions,
 	opts = opts.Merge(&QueryOptions{})
 	vaultSecret, err := d.writeSecret(clients, opts)
 	if err != nil {
+		// Forget the previous secret, so the retry writes again instead of
+		// renewing a lease that may already have expired.
+		d.secret, d.vaultSecret = nil, nil
 		return nil, nil, errors.Wrap(err, d.String())
 	}
 
