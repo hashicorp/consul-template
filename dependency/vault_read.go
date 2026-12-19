@@ -84,6 +84,9 @@ func (d *VaultReadQuery) Fetch(clients *ClientSet, opts *QueryOptions,
 
 	err := d.fetchSecret(clients)
 	if err != nil {
+		// Forget the previous secret, so the retry reads a new one instead of
+		// renewing a lease that may already have expired.
+		d.secret, d.vaultSecret = nil, nil
 		return nil, nil, errors.Wrap(err, d.String())
 	}
 
