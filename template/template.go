@@ -287,6 +287,13 @@ func (t *Template) Execute(i *ExecuteInput) (*ExecuteResult, error) {
 	// Execute the template into the writer
 	var b bytes.Buffer
 	if err := tmpl.Execute(&b, nil); err != nil {
+		if missing.Len() > 0 && !errors.Is(err, errFuncDenied) {
+			return &ExecuteResult{
+				Used:    &used,
+				Missing: &missing,
+				Output:  nil,
+			}, nil
+		}
 		return nil, errors.Wrap(redactinator(&used, i.Brain, err), "execute")
 	}
 

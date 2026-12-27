@@ -1309,20 +1309,34 @@ func replaceAll(f, t, s string) (string, error) {
 
 // regexReplaceAll replaces all occurrences of a regular expression with
 // the given replacement value.
-func regexReplaceAll(re, pl, s string) (string, error) {
+func regexReplaceAll(re, pl string, v interface{}) (string, error) {
 	compiled, err := regexp.Compile(re)
 	if err != nil {
 		return "", err
+	}
+	if v == nil {
+		return "", nil
+	}
+	s, ok := v.(string)
+	if !ok {
+		return "", fmt.Errorf("regexReplaceAll: expected string, got %T", v)
 	}
 	return compiled.ReplaceAllString(s, pl), nil
 }
 
 // regexMatch returns true or false if the string matches
 // the given regular expression
-func regexMatch(re, s string) (bool, error) {
+func regexMatch(re string, v interface{}) (bool, error) {
 	compiled, err := regexp.Compile(re)
 	if err != nil {
 		return false, err
+	}
+	if v == nil {
+		return false, nil
+	}
+	s, ok := v.(string)
+	if !ok {
+		return false, fmt.Errorf("regexMatch: expected string, got %T", v)
 	}
 	return compiled.MatchString(s), nil
 }
@@ -1801,9 +1815,13 @@ func maximum(b, a interface{}) (interface{}, error) {
 	}
 }
 
+// errFuncDenied is returned when a template invokes a function listed in
+// function_denylist.
+var errFuncDenied = errors.New("function is disabled")
+
 // denied always returns an error, to be used in place of denied template functions
-func denied(...string) (string, error) {
-	return "", errors.New("function is disabled")
+func denied(...interface{}) (string, error) {
+	return "", errFuncDenied
 }
 
 // pathInSandbox returns an error if the provided path doesn't fall within the

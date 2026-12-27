@@ -3291,3 +3291,106 @@ func TestTemplate_error_secret_leak_ConnectLeaf(t *testing.T) {
 	require.NotContains(t, err.Error(), "s3cr3tPRIVATEKEY-long")
 	require.NotContains(t, err.Error(), "s3cr3tCERTPEM---long")
 }
+
+func TestTemplate_Execute_RegexNilAndPartialMissingDeps(t *testing.T) {
+	t.Run("regexMatch_nil_from_parseJSON", func(t *testing.T) {
+		tpl, err := NewTemplate(&NewTemplateInput{
+			Contents: `{{ if ("{}" | parseJSON).foo | regexMatch "test*" }}yes{{ else }}no{{ end }}`,
+		})
+		require.NoError(t, err)
+
+		res, err := tpl.Execute(&ExecuteInput{Brain: NewBrain()})
+		require.NoError(t, err)
+		require.Equal(t, []byte("no"), res.Output)
+	})
+
+	t.Run("regexReplaceAll_nil_from_parseJSON", func(t *testing.T) {
+		tpl, err := NewTemplate(&NewTemplateInput{
+			Contents: `{{ ("{}" | parseJSON).foo | regexReplaceAll "a" "b" }}`,
+		})
+		require.NoError(t, err)
+
+		res, err := tpl.Execute(&ExecuteInput{Brain: NewBrain()})
+		require.NoError(t, err)
+		require.Empty(t, res.Output)
+	})
+
+	t.Run("regexMatch_non_string_errors", func(t *testing.T) {
+		tpl, err := NewTemplate(&NewTemplateInput{
+			Contents: `{{ ("{\"foo\": 123}" | parseJSON).foo | regexMatch "123" }}`,
+		})
+		require.NoError(t, err)
+
+		_, err = tpl.Execute(&ExecuteInput{Brain: NewBrain()})
+		require.Error(t, err)
+		require.ErrorContains(t, err, "regexMatch: expected string")
+	})
+
+	t.Run("regexReplaceAll_non_string_errors", func(t *testing.T) {
+		tpl, err := NewTemplate(&NewTemplateInput{
+			Contents: `{{ ("{\"foo\": 123}" | parseJSON).foo | regexReplaceAll "1" "2" }}`,
+		})
+		require.NoError(t, err)
+
+		_, err = tpl.Execute(&ExecuteInput{Brain: NewBrain()})
+		require.Error(t, err)
+		require.ErrorContains(t, err, "regexReplaceAll: expected string")
+	})
+
+	t.Run("partial_missing_file_deps_defers_exec_error", func(t *testing.T) {
+		tmpDir := t.TempDir()
+		fileA := filepath.Join(tmpDir, "a.json")
+		fileB := filepath.Join(tmpDir, "b.json")
+		require.NoError(t, os.WriteFile(fileA, []byte(`{"enabled": true}`), 0o644))
+		require.NoError(t, os.WriteFile(fileB, []byte(`{"num": "42"}`), 0o644))
+
+		tmplContents := fmt.Sprintf(
+			`{{- $a := file %q | parseJSON -}}{{- $b := file %q | parseJSON -}}{{- if $a.enabled -}}{{ $b.num | parseInt }}{{- end -}}`,
+			fileA, fileB,
+		)
+		tpl, err := NewTemplate(&NewTemplateInput{Contents: tmplContents})
+		require.NoError(t, err)
+
+		dA, err := dep.NewFileQuery(fileA)
+		require.NoError(t, err)
+		dB, err := dep.NewFileQuery(fileB)
+		require.NoError(t, err)
+
+		// Intermediate pass: fileA loaded, fileB still missing; parseInt on nil
+		// $b.num errors during tmpl.Execute, but must be deferred because fileB
+		// is in missing.
+		b := NewBrain()
+		b.Remember(dA, `{"enabled": true}`)
+
+		res, err := tpl.Execute(&ExecuteInput{Brain: b})
+		require.NoError(t, err)
+		require.NotNil(t, res)
+		require.Equal(t, 1, res.Missing.Len())
+		require.Equal(t, 2, res.Used.Len())
+		require.Nil(t, res.Output)
+
+		// Final pass: both files loaded; executes and renders cleanly.
+		b.Remember(dB, `{"num": "42"}`)
+		res, err = tpl.Execute(&ExecuteInput{Brain: b})
+		require.NoError(t, err)
+		require.Equal(t, 0, res.Missing.Len())
+		require.Equal(t, []byte("42"), res.Output)
+	})
+
+	t.Run("denied_func_still_errors_with_missing_file_dep", func(t *testing.T) {
+		tmpDir := t.TempDir()
+		fileA := filepath.Join(tmpDir, "a.json")
+		require.NoError(t, os.WriteFile(fileA, []byte(`{}`), 0o644))
+
+		tpl, err := NewTemplate(&NewTemplateInput{
+			Contents:         fmt.Sprintf(`{{ $a := file %q }}{{ "1" | plugin "echo" }}`, fileA),
+			FunctionDenylist: []string{"plugin"},
+		})
+		require.NoError(t, err)
+
+		res, err := tpl.Execute(&ExecuteInput{Brain: NewBrain()})
+		require.Error(t, err)
+		require.ErrorContains(t, err, "function is disabled")
+		require.Nil(t, res)
+	})
+}
