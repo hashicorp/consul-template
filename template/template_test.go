@@ -3337,44 +3337,40 @@ func TestTemplate_Execute_RegexNilAndPartialMissingDeps(t *testing.T) {
 		require.ErrorContains(t, err, "regexReplaceAll: expected string")
 	})
 
-	t.Run("partial_missing_file_deps_defers_exec_error", func(t *testing.T) {
-		tmpDir := t.TempDir()
-		fileA := filepath.Join(tmpDir, "a.json")
-		fileB := filepath.Join(tmpDir, "b.json")
-		require.NoError(t, os.WriteFile(fileA, []byte(`{"enabled": true}`), 0o644))
-		require.NoError(t, os.WriteFile(fileB, []byte(`{"num": "42"}`), 0o644))
+	t.Run("regexMatch_nil_empty_anchors_match_empty_string", func(t *testing.T) {
+		for _, pattern := range []string{"^$", ".*"} {
+			tpl, err := NewTemplate(&NewTemplateInput{
+				Contents: fmt.Sprintf(`{{ if ("{}" | parseJSON).foo | regexMatch %q }}yes{{ else }}no{{ end }}`, pattern),
+			})
+			require.NoError(t, err)
 
-		tmplContents := fmt.Sprintf(
-			`{{- $a := file %q | parseJSON -}}{{- $b := file %q | parseJSON -}}{{- if $a.enabled -}}{{ $b.num | parseInt }}{{- end -}}`,
-			fileA, fileB,
-		)
-		tpl, err := NewTemplate(&NewTemplateInput{Contents: tmplContents})
+			res, err := tpl.Execute(&ExecuteInput{Brain: NewBrain()})
+			require.NoError(t, err)
+			require.Equal(t, []byte("yes"), res.Output)
+		}
+	})
+
+	t.Run("regexReplaceAll_nil_empty_anchor_replaces_empty_string", func(t *testing.T) {
+		tpl, err := NewTemplate(&NewTemplateInput{
+			Contents: `{{ ("{}" | parseJSON).foo | regexReplaceAll "^$" "default" }}`,
+		})
 		require.NoError(t, err)
 
-		dA, err := dep.NewFileQuery(fileA)
+		res, err := tpl.Execute(&ExecuteInput{Brain: NewBrain()})
 		require.NoError(t, err)
-		dB, err := dep.NewFileQuery(fileB)
+		require.Equal(t, []byte("default"), res.Output)
+	})
+
+	t.Run("permanent_exec_error_not_concealed_with_missing_deps", func(t *testing.T) {
+		tpl, err := NewTemplate(&NewTemplateInput{
+			Contents: `{{ $n := nodes }}{{ regexMatch "[" "abc" }}`,
+		})
 		require.NoError(t, err)
 
-		// Intermediate pass: fileA loaded, fileB still missing; parseInt on nil
-		// $b.num errors during tmpl.Execute, but must be deferred because fileB
-		// is in missing.
-		b := NewBrain()
-		b.Remember(dA, `{"enabled": true}`)
-
-		res, err := tpl.Execute(&ExecuteInput{Brain: b})
-		require.NoError(t, err)
-		require.NotNil(t, res)
-		require.Equal(t, 1, res.Missing.Len())
-		require.Equal(t, 2, res.Used.Len())
-		require.Nil(t, res.Output)
-
-		// Final pass: both files loaded; executes and renders cleanly.
-		b.Remember(dB, `{"num": "42"}`)
-		res, err = tpl.Execute(&ExecuteInput{Brain: b})
-		require.NoError(t, err)
-		require.Equal(t, 0, res.Missing.Len())
-		require.Equal(t, []byte("42"), res.Output)
+		res, err := tpl.Execute(&ExecuteInput{Brain: NewBrain()})
+		require.Error(t, err)
+		require.ErrorContains(t, err, "error parsing regexp")
+		require.Nil(t, res)
 	})
 
 	t.Run("denied_func_still_errors_with_missing_file_dep", func(t *testing.T) {

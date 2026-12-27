@@ -539,10 +539,16 @@ func Test_regexMatch(t *testing.T) {
 			want: false,
 		},
 		{
-			name: "nil_input_with_match_all_returns_false",
+			name: "nil_input_with_match_all_returns_true",
 			re:   ".*",
 			val:  nil,
-			want: false,
+			want: true,
+		},
+		{
+			name: "nil_input_matches_empty_anchor",
+			re:   "^$",
+			val:  nil,
+			want: true,
 		},
 		{
 			name:    "invalid_regex_with_nil_returns_error",
@@ -602,11 +608,18 @@ func Test_regexReplaceAll(t *testing.T) {
 			want: "",
 		},
 		{
-			name: "nil_input_with_match_all_returns_empty",
+			name: "nil_input_with_match_all_replaces_empty_string",
 			re:   ".*",
 			pl:   "x",
 			val:  nil,
-			want: "",
+			want: "x",
+		},
+		{
+			name: "nil_input_with_empty_anchor_replaces_empty_string",
+			re:   "^$",
+			pl:   "default",
+			val:  nil,
+			want: "default",
 		},
 		{
 			name:    "invalid_regex_with_nil_returns_error",
