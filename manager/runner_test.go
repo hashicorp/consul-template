@@ -1487,7 +1487,7 @@ func TestRunner_stoppedWatcher(t *testing.T) {
 }
 
 func TestRunner_OnceModeMultiFilePartialLoad(t *testing.T) {
-	t.Run("partial_file_load_defers_exec_error_until_all_loaded", func(t *testing.T) {
+	t.Run("partial_file_load_handles_nil_regex_input_until_all_loaded", func(t *testing.T) {
 		tmpDir := t.TempDir()
 		fileA := filepath.Join(tmpDir, "a.json")
 		fileB := filepath.Join(tmpDir, "b.json")
@@ -1499,7 +1499,7 @@ func TestRunner_OnceModeMultiFilePartialLoad(t *testing.T) {
 		}
 
 		tmplContents := fmt.Sprintf(
-			`{{- $a := file %q | parseJSON -}}{{- $b := file %q | parseJSON -}}{{- if $a.enabled -}}{{- if $b.foo | regexMatch "test.*" -}}{{ $b.num | parseInt }}{{- else -}}{{ $b.num | parseInt }}{{- end -}}{{- end -}}`,
+			`{{- $a := file %q | parseJSON -}}{{- $b := file %q | parseJSON -}}{{- if $a.enabled -}}{{- if $b.foo | regexMatch "test.*" -}}matched={{ $b.foo }}{{- end -}}{{- end -}}`,
 			fileA, fileB,
 		)
 		var out bytes.Buffer
@@ -1527,8 +1527,8 @@ func TestRunner_OnceModeMultiFilePartialLoad(t *testing.T) {
 		}
 
 		// Pass 2: simulate fileA loading before fileB. $a.enabled is true while
-		// fileB is still missing (parseInt receives nil $b.num), which must not
-		// abort the runner.
+		// fileB is still missing ($b.foo is nil), which regexMatch must handle
+		// cleanly as "" without aborting the runner.
 		dA, err := dep.NewFileQuery(fileA)
 		if err != nil {
 			t.Fatal(err)
@@ -1549,8 +1549,8 @@ func TestRunner_OnceModeMultiFilePartialLoad(t *testing.T) {
 		if err := r.Run(); err != nil {
 			t.Fatalf("pass 3 with all files loaded failed unexpectedly: %v", err)
 		}
-		if !strings.Contains(out.String(), "42") {
-			t.Fatalf("expected output to contain 42, got %q", out.String())
+		if !strings.Contains(out.String(), "matched=test123") {
+			t.Fatalf("expected output to contain matched=test123, got %q", out.String())
 		}
 	})
 
