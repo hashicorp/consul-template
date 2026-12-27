@@ -3359,6 +3359,11 @@ func TestTemplate_Execute_SprigFailWithMissingDeps(t *testing.T) {
 				contents: `{{ nodes | sprig_empty }}`,
 				denylist: []string{"sprig_*"},
 			},
+			{
+				name:     "denied_sprig_fail",
+				contents: `{{ $n := nodes }}{{ sprig_fail "ERROR" }}`,
+				denylist: []string{"sprig_fail"},
+			},
 		}
 
 		for _, tc := range cases {
@@ -3372,6 +3377,37 @@ func TestTemplate_Execute_SprigFailWithMissingDeps(t *testing.T) {
 				res, err := tpl.Execute(&ExecuteInput{Brain: NewBrain()})
 				require.Error(t, err)
 				require.ErrorContains(t, err, "function is disabled")
+				require.Nil(t, res)
+			})
+		}
+	})
+
+	t.Run("permanent_exec_errors_not_concealed_with_missing_deps", func(t *testing.T) {
+		cases := []struct {
+			name     string
+			contents string
+			wantErr  string
+		}{
+			{
+				name:     "invalid_regex",
+				contents: `{{ $n := nodes }}{{ regexMatch "[" "abc" }}`,
+				wantErr:  "error parsing regexp",
+			},
+			{
+				name:     "invalid_parse_int",
+				contents: `{{ $n := nodes }}{{ parseInt "notanumber" }}`,
+				wantErr:  "invalid syntax",
+			},
+		}
+
+		for _, tc := range cases {
+			t.Run(tc.name, func(t *testing.T) {
+				tpl, err := NewTemplate(&NewTemplateInput{Contents: tc.contents})
+				require.NoError(t, err)
+
+				res, err := tpl.Execute(&ExecuteInput{Brain: NewBrain()})
+				require.Error(t, err)
+				require.ErrorContains(t, err, tc.wantErr)
 				require.Nil(t, res)
 			})
 		}
