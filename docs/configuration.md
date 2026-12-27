@@ -529,6 +529,14 @@ template {
   # This is the destination path on disk where the source template will render.
   # If the parent directories do not exist, Consul Template will attempt to
   # create them, unless create_dest_dirs is false.
+  #
+  # Files are written atomically by creating a temporary file in the parent
+  # directory (`filepath.Dir(destination)`) and renaming it over `destination`.
+  # Therefore, the user running Consul Template must have write permissions on
+  # the parent directory, not just on the destination file itself. In container
+  # environments (such as Docker or Kubernetes), mount the parent directory as
+  # writable rather than bind-mounting a single destination file, which can
+  # fail with permission or device/resource busy errors on rename.
   destination = "/path/on/disk/where/template/will/render.txt"
 
   # This options tells Consul Template to create the parent directories of the
