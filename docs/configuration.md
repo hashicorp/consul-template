@@ -530,8 +530,9 @@ template {
   # If the parent directories do not exist, Consul Template will attempt to
   # create them, unless create_dest_dirs is false.
   #
-  # Files are written atomically by creating a temporary file in the parent
-  # directory (`filepath.Dir(destination)`) and renaming it over `destination`.
+  # Files are written by creating a temporary file in the parent directory
+  # (`filepath.Dir(destination)`) and renaming it over `destination` (atomic on
+  # POSIX systems; on Windows rename is not guaranteed atomic).
   # Therefore, the user running Consul Template must have write permissions on
   # the parent directory, not just on the destination file itself. In container
   # environments (such as Docker or Kubernetes), mount the parent directory as
