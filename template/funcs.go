@@ -1801,9 +1801,13 @@ func maximum(b, a interface{}) (interface{}, error) {
 	}
 }
 
+// errFuncDenied is returned when a template invokes a function listed in
+// function_denylist.
+var errFuncDenied = errors.New("function is disabled")
+
 // denied always returns an error, to be used in place of denied template functions
-func denied(...string) (string, error) {
-	return "", errors.New("function is disabled")
+func denied(...interface{}) (string, error) {
+	return "", errFuncDenied
 }
 
 // pathInSandbox returns an error if the provided path doesn't fall within the
