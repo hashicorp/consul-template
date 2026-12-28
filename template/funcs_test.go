@@ -505,3 +505,148 @@ func TestFileFunc_SandboxSymlinkRestoreShouldNotReuseCachedDependencyOutsideCont
 	require.NoError(t, err)
 	require.NotEqual(t, secret, value)
 }
+
+func Test_regexMatch(t *testing.T) {
+	tests := []struct {
+		name    string
+		re      string
+		val     interface{}
+		want    bool
+		wantErr string
+	}{
+		{
+			name: "matching_string",
+			re:   "test.*",
+			val:  "testing",
+			want: true,
+		},
+		{
+			name: "non_matching_string",
+			re:   "test+",
+			val:  "other",
+			want: false,
+		},
+		{
+			name: "empty_string_matches_empty_anchor",
+			re:   "^$",
+			val:  "",
+			want: true,
+		},
+		{
+			name: "nil_input_returns_false",
+			re:   "test*",
+			val:  nil,
+			want: false,
+		},
+		{
+			name: "nil_input_with_match_all_returns_true",
+			re:   ".*",
+			val:  nil,
+			want: true,
+		},
+		{
+			name: "nil_input_matches_empty_anchor",
+			re:   "^$",
+			val:  nil,
+			want: true,
+		},
+		{
+			name:    "invalid_regex_with_nil_returns_error",
+			re:      "[",
+			val:     nil,
+			wantErr: "error parsing regexp",
+		},
+		{
+			name:    "non_string_int_returns_type_error",
+			re:      "123",
+			val:     123,
+			wantErr: "regexMatch: expected string, got int",
+		},
+		{
+			name:    "non_string_map_returns_type_error",
+			re:      ".*",
+			val:     map[string]interface{}{},
+			wantErr: "regexMatch: expected string, got map[string]interface {}",
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got, err := regexMatch(tt.re, tt.val)
+			if tt.wantErr != "" {
+				require.Error(t, err)
+				assert.Contains(t, err.Error(), tt.wantErr)
+				return
+			}
+			require.NoError(t, err)
+			assert.Equal(t, tt.want, got)
+		})
+	}
+}
+
+func Test_regexReplaceAll(t *testing.T) {
+	tests := []struct {
+		name    string
+		re      string
+		pl      string
+		val     interface{}
+		want    string
+		wantErr string
+	}{
+		{
+			name: "matching_string",
+			re:   `\w`,
+			pl:   "x",
+			val:  "foo",
+			want: "xxx",
+		},
+		{
+			name: "nil_input_returns_empty",
+			re:   `\w`,
+			pl:   "x",
+			val:  nil,
+			want: "",
+		},
+		{
+			name: "nil_input_with_match_all_replaces_empty_string",
+			re:   ".*",
+			pl:   "x",
+			val:  nil,
+			want: "x",
+		},
+		{
+			name: "nil_input_with_empty_anchor_replaces_empty_string",
+			re:   "^$",
+			pl:   "default",
+			val:  nil,
+			want: "default",
+		},
+		{
+			name:    "invalid_regex_with_nil_returns_error",
+			re:      "[",
+			pl:      "x",
+			val:     nil,
+			wantErr: "error parsing regexp",
+		},
+		{
+			name:    "non_string_int_returns_type_error",
+			re:      "1",
+			pl:      "2",
+			val:     123,
+			wantErr: "regexReplaceAll: expected string, got int",
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got, err := regexReplaceAll(tt.re, tt.pl, tt.val)
+			if tt.wantErr != "" {
+				require.Error(t, err)
+				assert.Contains(t, err.Error(), tt.wantErr)
+				return
+			}
+			require.NoError(t, err)
+			assert.Equal(t, tt.want, got)
+		})
+	}
+}

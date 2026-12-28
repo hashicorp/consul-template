@@ -1309,20 +1309,36 @@ func replaceAll(f, t, s string) (string, error) {
 
 // regexReplaceAll replaces all occurrences of a regular expression with
 // the given replacement value.
-func regexReplaceAll(re, pl, s string) (string, error) {
+func regexReplaceAll(re, pl string, v interface{}) (string, error) {
 	compiled, err := regexp.Compile(re)
 	if err != nil {
 		return "", err
+	}
+	var s string
+	if v != nil {
+		var ok bool
+		s, ok = v.(string)
+		if !ok {
+			return "", fmt.Errorf("regexReplaceAll: expected string, got %T", v)
+		}
 	}
 	return compiled.ReplaceAllString(s, pl), nil
 }
 
 // regexMatch returns true or false if the string matches
 // the given regular expression
-func regexMatch(re, s string) (bool, error) {
+func regexMatch(re string, v interface{}) (bool, error) {
 	compiled, err := regexp.Compile(re)
 	if err != nil {
 		return false, err
+	}
+	var s string
+	if v != nil {
+		var ok bool
+		s, ok = v.(string)
+		if !ok {
+			return false, fmt.Errorf("regexMatch: expected string, got %T", v)
+		}
 	}
 	return compiled.MatchString(s), nil
 }
