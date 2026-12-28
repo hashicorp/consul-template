@@ -833,6 +833,12 @@ func (r *Runner) runTemplate(tmpl *template.Template, runCtx *templateRunCtx) (*
 		return event, nil
 	}
 
+	// In parse-only mode we are done once the template has been checked: do
+	// not watch its dependencies, render it, or run its command.
+	if r.config.ParseOnly {
+		return nil, nil
+	}
+
 	// Grab the list of used and missing dependencies.
 	missing, used := result.Missing, result.Used
 
