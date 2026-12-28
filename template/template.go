@@ -40,11 +40,31 @@ var (
 	sprigFuncMap template.FuncMap
 )
 
+// sprigFailError wraps errors returned by sprig_fail so Execute can defer them
+// only while dependencies are still missing without concealing other errors.
+type sprigFailError struct {
+	err error
+}
+
+func (e *sprigFailError) Error() string { return e.err.Error() }
+func (e *sprigFailError) Unwrap() error { return e.err }
+
 func init() {
 	sprigFuncMap = make(template.FuncMap, len(sprig.HermeticTxtFuncMap()))
 	// Add the Sprig functions to the funcmap
 	for k, v := range sprig.HermeticTxtFuncMap() {
 		target := "sprig_" + k
+		if k == "fail" {
+			if failFn, ok := v.(func(string) (string, error)); ok {
+				v = func(msg string) (string, error) {
+					out, err := failFn(msg)
+					if err != nil {
+						return out, &sprigFailError{err: err}
+					}
+					return out, nil
+				}
+			}
+		}
 		sprigFuncMap[target] = v
 	}
 }
@@ -287,6 +307,14 @@ func (t *Template) Execute(i *ExecuteInput) (*ExecuteResult, error) {
 	// Execute the template into the writer
 	var b bytes.Buffer
 	if err := tmpl.Execute(&b, nil); err != nil {
+		var failErr *sprigFailError
+		if missing.Len() > 0 && errors.As(err, &failErr) {
+			return &ExecuteResult{
+				Used:    &used,
+				Missing: &missing,
+				Output:  nil,
+			}, nil
+		}
 		return nil, errors.Wrap(redactinator(&used, i.Brain, err), "execute")
 	}
 

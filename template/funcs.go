@@ -1802,7 +1802,7 @@ func maximum(b, a interface{}) (interface{}, error) {
 }
 
 // denied always returns an error, to be used in place of denied template functions
-func denied(...string) (string, error) {
+func denied(...interface{}) (string, error) {
 	return "", errors.New("function is disabled")
 }
 
