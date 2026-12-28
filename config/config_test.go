@@ -2337,6 +2337,16 @@ func TestConfig_Merge(t *testing.T) {
 			},
 		},
 		{
+			"once-not-cleared",
+			&Config{
+				Once: true,
+			},
+			&Config{},
+			&Config{
+				Once: true,
+			},
+		},
+		{
 			"parse-only",
 			&Config{
 				ParseOnly: false,

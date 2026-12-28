@@ -285,7 +285,9 @@ func (c *Config) Merge(o *Config) *Config {
 		r.BlockQueryWaitTime = o.BlockQueryWaitTime
 	}
 
-	r.Once = o.Once
+	if o.Once {
+		r.Once = o.Once
+	}
 	r.ParseOnly = o.ParseOnly
 	if o.ErrOnFailedLookup {
 		r.ErrOnFailedLookup = o.ErrOnFailedLookup
