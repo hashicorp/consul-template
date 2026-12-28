@@ -20,21 +20,28 @@ func VaultTokenWatcher(
 	clients *dep.ClientSet, c *config.VaultConfig, doneCh chan struct{},
 ) (*Watcher, error) {
 	// c.Vault.Token is populated by the config code from all places
-	// vault tokens are supported. So if there is no token set here,
-	// tokens are not being used.
+	// vault tokens are supported. So if there is no token set here and no
+	// agent token file to read one from, tokens are not being used.
 	raw_token := strings.TrimSpace(config.StringVal(c.Token))
-	if raw_token == "" {
+	tokenFile := strings.TrimSpace(config.StringVal(c.VaultAgentTokenFile))
+	if raw_token == "" && tokenFile == "" {
 		return nil, nil
 	}
 
 	unwrap := config.BoolVal(c.UnwrapToken)
 	vault := clients.Vault()
 	// get/set token once when kicked off, async after that..
-	token, err := unpackToken(vault, raw_token, unwrap)
-	if err != nil {
-		return nil, fmt.Errorf("vaultwatcher: %w", err)
+	// The agent token file may not be populated yet, in which case the token
+	// is set once the file watcher reads it.
+	var token string
+	if raw_token != "" {
+		var err error
+		token, err = unpackToken(vault, raw_token, unwrap)
+		if err != nil {
+			return nil, fmt.Errorf("vaultwatcher: %w", err)
+		}
+		vault.SetToken(token)
 	}
-	vault.SetToken(token)
 
 	var once sync.Once
 	var watcher *Watcher
@@ -49,7 +56,6 @@ func VaultTokenWatcher(
 	}
 
 	// Vault Agent Token File process //
-	tokenFile := strings.TrimSpace(config.StringVal(c.VaultAgentTokenFile))
 	if tokenFile != "" {
 		w := getWatcher()
 		watchLoop, err := watchTokenFile(w, tokenFile, raw_token, unwrap, doneCh)
@@ -60,7 +66,7 @@ func VaultTokenWatcher(
 	}
 
 	// Vault Token Renewal process //
-	renewVault := vault.Token() != "" && config.BoolVal(c.RenewToken)
+	renewVault := token != "" && config.BoolVal(c.RenewToken)
 	if renewVault {
 		w := getWatcher()
 		vt, err := dep.NewVaultTokenQuery(token)

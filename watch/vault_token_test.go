@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"path/filepath"
 	"sync"
 	"testing"
 	"time"
@@ -104,6 +105,43 @@ func TestVaultTokenWatcher(t *testing.T) {
 
 		if testClients.Vault().Token() == vaultToken {
 			t.Error("Token should not be " + vaultToken)
+		}
+	})
+
+	t.Run("empty_tokenfile", func(t *testing.T) {
+		tokenfile := filepath.Join(t.TempDir(), "token")
+		if err := os.WriteFile(tokenfile, nil, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		testClients.Vault().SetToken("")
+		defer testClients.Vault().SetToken(vaultToken)
+
+		conf := config.DefaultVaultConfig()
+		conf.VaultAgentTokenFile = &tokenfile
+		doneCh := make(chan struct{})
+		defer close(doneCh)
+		watcher, err := VaultTokenWatcher(testClients, conf, doneCh)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if watcher == nil {
+			t.Fatal("expected the token file to be watched")
+		}
+		defer watcher.Stop()
+
+		if err := os.WriteFile(tokenfile, []byte(vaultToken), 0o600); err != nil {
+			t.Fatal(err)
+		}
+
+		deadline := time.After(2 * dep.VaultAgentTokenSleepTime)
+		for testClients.Vault().Token() != vaultToken {
+			select {
+			case err := <-watcher.ErrCh():
+				t.Fatal(err)
+			case <-deadline:
+				t.Fatal("token was not read from the populated file")
+			case <-time.After(100 * time.Millisecond):
+			}
 		}
 	})
 
