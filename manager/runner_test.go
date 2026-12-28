@@ -1138,6 +1138,40 @@ func TestRunner_Start(t *testing.T) {
 		}
 	})
 
+	t.Run("parse_only_does_not_render", func(t *testing.T) {
+		dest := filepath.Join(t.TempDir(), "out")
+
+		c := config.DefaultConfig().Merge(&config.Config{
+			Templates: &config.TemplateConfigs{
+				&config.TemplateConfig{
+					Contents:    config.String(`{{ timestamp }}`),
+					Destination: config.String(dest),
+				},
+				// No destination, as with "-template file.ctmpl".
+				&config.TemplateConfig{
+					Contents: config.String(`test`),
+				},
+			},
+			ParseOnly: true,
+		})
+		c.Finalize()
+
+		r, err := NewRunner(c, false)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		r.Start()
+
+		select {
+		case err := <-r.ErrCh:
+			t.Fatal(err)
+		default:
+		}
+		if _, err := os.Stat(dest); !os.IsNotExist(err) {
+			t.Fatalf("expected destination to not be written, got %v", err)
+		}
+	})
 }
 
 func TestRunner_quiescence(t *testing.T) {
